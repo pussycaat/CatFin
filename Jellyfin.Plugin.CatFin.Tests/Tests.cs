@@ -90,6 +90,28 @@ public class TrackerTests
     }
 
     [Fact]
+    public void Excluded_library_is_not_news_even_when_switched_on_later()
+    {
+        MediaEntry old = Movie("Old"), hidden = Movie("New");
+        var state = Tracker.Adopt([old]);
+        Assert.Empty(Update(state, [old, hidden with { Excluded = true }], 0));
+        Assert.Empty(state.Pending);
+        Assert.Empty(Update(state, [old, hidden], 1000));
+        Assert.Empty(state.Pending);
+    }
+
+    [Fact]
+    public void Film_of_an_excluded_library_is_news_in_another_one()
+    {
+        var hidden = Movie("New") with { Excluded = true };
+        var state = Tracker.Adopt([Movie("Old")]);
+        Update(state, [hidden], 0);
+        MediaEntry[] library = [hidden, Movie("New")];
+        Update(state, library, 20);
+        Assert.Equal(library[1], Assert.Single(Assert.Single(Update(state, library, 35)).Items));
+    }
+
+    [Fact]
     public void Two_versions_of_a_film_are_one_message()
     {
         var state = Tracker.Adopt([Movie("Old")]);

@@ -30,6 +30,10 @@
         <div id="Destinations"></div>
         <button is="emby-button" type="button" id="AddDestination" class="raised block"><span>{{Add a destination|Добавить получателя}}</span></button>
 
+        <h2>{{Libraries|Медиатеки}}</h2>
+        <div id="Libraries"></div>
+        <div class="fieldDescription">{{Only new items of the ticked libraries are posted. What is added to a library while it is off is not posted later.|Присылаются новинки только из отмеченных медиатек. То, что добавлено в выключенную медиатеку, позже не придёт.}}</div>
+
         <h2>{{Message|Сообщение}}</h2>
         <div class="inputContainer">
           <input is="emby-input" type="url" id="ServerUrl" label="{{Jellyfin address on the internet|Адрес Jellyfin из интернета}}">
@@ -140,9 +144,26 @@
         }));
       }
 
+      // These never hold films or episodes.
+      const otherLibraries = ['music', 'musicvideos', 'books', 'homevideos', 'photos', 'boxsets', 'playlists', 'livetv', 'trailers'];
+
+      function drawLibrary(library, excluded) {
+        const label = document.createElement('label');
+        label.className = 'checkboxContainer';
+        label.innerHTML = '<input is="emby-checkbox" type="checkbox"><span></span>';
+        label.querySelector('span').textContent = library.Name;
+        const box = label.querySelector('input');
+        box.dataset.library = library.ItemId;
+        box.checked = !excluded.includes(library.ItemId);
+        return label;
+      }
+
       function load() {
         Dashboard.showLoadingMsg();
-        ApiClient.getPluginConfiguration(id).then(config => {
+        Promise.all([ApiClient.getPluginConfiguration(id), ApiClient.getVirtualFolders()]).then(([config, libraries]) => {
+          field('Libraries').replaceChildren(...libraries
+            .filter(library => library.ItemId && !otherLibraries.includes(library.CollectionType))
+            .map(library => drawLibrary(library, config.ExcludedLibraries || [])));
           texts.concat(numbers).forEach(name => { field(name).value = config[name]; });
           flags.forEach(name => { field(name).checked = config[name]; });
           field('Destinations').replaceChildren(...(config.Destinations || []).map(draw));
@@ -154,6 +175,8 @@
           texts.forEach(name => { config[name] = field(name).value.trim(); });
           numbers.forEach(name => { config[name] = parseInt(field(name).value, 10); });
           flags.forEach(name => { config[name] = field(name).checked; });
+          config.ExcludedLibraries = Array.from(field('Libraries').querySelectorAll('input'))
+            .filter(box => !box.checked).map(box => box.dataset.library);
           config.Destinations = Array.from(field('Destinations').children, read);
           return ApiClient.updatePluginConfiguration(id, config);
         });

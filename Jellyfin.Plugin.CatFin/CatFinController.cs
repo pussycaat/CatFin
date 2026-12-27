@@ -34,9 +34,9 @@ public class CatFinController(Announcer announcer) : ControllerBase
             return new SampleResult(false, problem);
         }
 
-        if (announcer.Latest() is not { } group)
+        if (announcer.Latest(config) is not { } group)
         {
-            return new SampleResult(false, "The library has no films or episodes yet");
+            return new SampleResult(false, "The selected libraries have no films or episodes yet");
         }
 
         try

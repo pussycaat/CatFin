@@ -21,6 +21,7 @@ Open in Jellyfin
 - episodes of a series that arrive together come as **one message**, not eight;
 - what was in the library before the plugin is not posted;
 - a renamed folder or a replaced file is not news;
+- you choose the libraries to post from;
 - several destinations at once, each with its own queue: when a messenger is unavailable,
   its message is sent later and the others do not wait;
 - messages in English or Russian; the settings page follows the language of Jellyfin and is

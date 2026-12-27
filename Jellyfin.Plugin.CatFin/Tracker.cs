@@ -51,7 +51,13 @@ public static class Tracker
         var waiting = new List<MediaEntry>();
         foreach (var entry in library)
         {
-            if (state.Ids.Contains(entry.Id))
+            if (entry.Excluded)
+            {
+                // Remembered, or it would all be posted once the library is switched on. But only
+                // by id: the same film in a library that is switched on is still news.
+                state.Ids.Add(entry.Id);
+            }
+            else if (state.Ids.Contains(entry.Id))
             {
                 // Keeps up with items renamed by a metadata refresh.
                 state.Keys.Add(entry.Key);

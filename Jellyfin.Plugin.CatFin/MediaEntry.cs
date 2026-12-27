@@ -30,6 +30,10 @@ public sealed record MediaEntry
     /// <summary>Whether Jellyfin has found the item in a metadata database.</summary>
     public bool Identified { get; init; }
 
+    /// <summary>Whether the item is only in libraries that are switched off.</summary>
+    [JsonIgnore]
+    public bool Excluded { get; init; }
+
     /// <summary>
     /// Gets a key that survives a renamed folder or a replaced file, which give an item a new id.
     /// </summary>

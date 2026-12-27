@@ -50,6 +50,10 @@ public class PluginConfiguration : BasePluginConfiguration
 
     public bool EnableEpisodes { get; set; } = true;
 
+    /// <summary>Libraries not to post from. A library created later is posted.</summary>
+    [SuppressMessage("Performance", "CA1819", Justification = "The settings are stored as XML")]
+    public Guid[] ExcludedLibraries { get; set; } = [];
+
     public bool SendPoster { get; set; } = true;
 
     public bool SendOverview { get; set; } = true;

@@ -98,7 +98,7 @@ public sealed class NewsService(ILibraryManager libraryManager, Announcer announ
     {
         _changed = false;
         _nextFullCheck = now + _fullCheck;
-        var library = announcer.ReadLibrary();
+        var library = announcer.ReadLibrary(config);
         if (_state is null)
         {
             // Remembering a library that is empty or half read would post the rest of it later.

@@ -22,25 +22,29 @@ namespace Jellyfin.Plugin.CatFin;
 public sealed class Announcer(
     ILibraryManager libraryManager, IImageProcessor imageProcessor, IEnumerable<IMessenger> messengers, ILogger<Announcer> logger)
 {
-    public List<MediaEntry> ReadLibrary()
-        => libraryManager.GetItemList(new InternalItemsQuery
+    public List<MediaEntry> ReadLibrary(PluginConfiguration config)
+    {
+        var isExcluded = Exclusion(config);
+        return libraryManager.GetItemList(new InternalItemsQuery
         {
             IncludeItemTypes = [BaseItemKind.Movie, BaseItemKind.Episode],
             IsVirtualItem = false,
             Recursive = true
-        }).Select(ToEntry).ToList();
+        }).Select(item => ToEntry(item) with { Excluded = isExcluded(item) }).ToList();
+    }
 
     /// <summary>The most recently added film or episode, for a sample message.</summary>
-    public NewsGroup? Latest()
+    public NewsGroup? Latest(PluginConfiguration config)
     {
+        var isExcluded = Exclusion(config);
         var item = libraryManager.GetItemList(new InternalItemsQuery
         {
             IncludeItemTypes = [BaseItemKind.Movie, BaseItemKind.Episode],
             IsVirtualItem = false,
             Recursive = true,
             OrderBy = [(ItemSortBy.DateCreated, Jellyfin.Database.Implementations.Enums.SortOrder.Descending)],
-            Limit = 1
-        }).FirstOrDefault();
+            Limit = config.ExcludedLibraries.Length == 0 ? 1 : null
+        }).FirstOrDefault(item => !isExcluded(item));
         return item is null ? null : new NewsGroup([ToEntry(item)], false);
     }
 
@@ -129,6 +133,22 @@ public sealed class Announcer(
 
     // GetItemById throws on an empty id.
     private BaseItem? Find(Guid id) => id == Guid.Empty ? null : libraryManager.GetItemById(id);
+
+    /// <summary>Tells whether an item is only in libraries that are switched off.</summary>
+    private Func<BaseItem, bool> Exclusion(PluginConfiguration config)
+    {
+        if (config.ExcludedLibraries.Length == 0)
+        {
+            return _ => false;
+        }
+
+        var all = libraryManager.GetUserRootFolder().Children.OfType<Folder>().ToList();
+        return item =>
+        {
+            var libraries = libraryManager.GetCollectionFolders(item, all);
+            return libraries.Count > 0 && libraries.All(library => config.ExcludedLibraries.Contains(library.Id));
+        };
+    }
 
     private IMessenger? Messenger(Destination destination)
         => messengers.FirstOrDefault(messenger => messenger.Types.Contains(destination.Type));
