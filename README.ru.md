@@ -1,5 +1,7 @@
 # CatFin 🐈
 
+<img src="images/catfin.png" alt="CatFin" width="480">
+
 [English version](README.md)
 
 Плагин для Jellyfin 12: сообщает о новых фильмах и сериях в мессенджерах **Telegram, Discord,

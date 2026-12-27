@@ -1,5 +1,7 @@
 # CatFin 🐈
 
+<img src="images/catfin.png" alt="CatFin" width="480">
+
 [Русская версия](README.ru.md)
 
 A plugin for Jellyfin 12 that posts new films and episodes to messengers: **Telegram,

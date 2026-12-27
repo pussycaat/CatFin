@@ -6,6 +6,7 @@
     "description": "Posts new films and episodes to Telegram, Discord, Slack, Mattermost, Rocket.Chat, Matrix, Signal, Microsoft Teams and Google Chat with a poster and a description. Episodes of a series that arrive together come as one message.",
     "owner": "pussycaat",
     "category": "Notifications",
+    "imageUrl": "https://raw.githubusercontent.com/pussycaat/CatFin/main/images/catfin.png",
     "versions": [
       {
         "version": "1.1.0.0",

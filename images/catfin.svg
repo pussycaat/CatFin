@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <title>CatFin</title>
+  <defs>
+    <linearGradient id="scr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b565d0"/><stop offset="1" stop-color="#00a4dc"/></linearGradient>
+    <radialGradient id="room" cx=".5" cy=".42" r=".62"><stop offset="0" stop-color="#4a3f8c"/><stop offset="1" stop-color="#0d0d1c"/></radialGradient>
+    <radialGradient id="eye"><stop offset="0" stop-color="#ffffe6"/><stop offset=".55" stop-color="#f6ff9e"/><stop offset="1" stop-color="#cdf25a"/></radialGradient>
+    <radialGradient id="glow"><stop offset="0" stop-color="#e4ff7a" stop-opacity=".6"/><stop offset=".45" stop-color="#d4f560" stop-opacity=".22"/><stop offset="1" stop-color="#d4f560" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#room)"/>
+  <rect x="250" y="50" width="780" height="460" rx="36" fill="url(#scr)"/>
+  <text x="640" y="222" text-anchor="middle" fill="#fff" font-family="Avenir Next, Arial, sans-serif" font-weight="700" font-size="170" letter-spacing="2">CatFin</text>
+  <rect y="630" width="1280" height="90" fill="#0a0a16"/>
+
+  <!-- The cat faces you, in the dark against the screen. -->
+  <g fill="#0f0c20" stroke="#0f0c20" stroke-linejoin="round">
+    <path d="M770 640 C900 662 948 600 916 536 C898 500 920 470 946 482" fill="none" stroke-width="38" stroke-linecap="round"/>
+    <path d="M640 480 C740 480 806 560 806 632 Q806 676 756 676 H524 Q474 676 474 632 C474 560 540 480 640 480 Z"/>
+    <path d="M500 400 L504 268 L606 330 Z M780 400 L776 268 L674 330 Z" stroke-width="20"/>
+    <path d="M640 310 C745 310 790 362 790 424 C790 498 720 536 640 536 C560 536 490 498 490 424 C490 362 535 310 640 310 Z"/>
+  </g>
+  <!-- What the dark leaves visible -->
+  <path d="M520 352 L520 294 L568 324 Z M760 352 L760 294 L712 324 Z" fill="#33244f" stroke="#33244f" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M640 548 C682 548 694 582 640 632 C586 582 598 548 640 548 Z" fill="#1f1836"/>
+  <g fill="none" stroke="#3d2f60" stroke-width="7" stroke-linecap="round">
+    <path d="M584 590 Q604 630 598 668 M696 590 Q676 630 682 668 M640 636 V668"/>
+    <path d="M640 482 Q638 504 616 504 Q602 504 596 494 M640 482 Q642 504 664 504 Q678 504 684 494"/>
+  </g>
+  <path d="M627 466 H653 L640 480 Z" fill="#7a4a86" stroke="#7a4a86" stroke-width="7" stroke-linejoin="round"/>
+
+  <circle cx="570" cy="422" r="112" fill="url(#glow)"/>
+  <circle cx="710" cy="422" r="112" fill="url(#glow)"/>
+  <g fill="url(#eye)">
+    <path d="M524 396 C556 380 606 396 612 436 C606 464 578 470 556 462 C532 452 522 424 524 396 Z"/>
+    <path d="M756 396 C724 380 674 396 668 436 C674 464 702 470 724 462 C748 452 758 424 756 396 Z"/>
+  </g>
+</svg>
