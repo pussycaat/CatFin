@@ -54,6 +54,10 @@ server address in the settings must be reachable from the internet (for Mattermo
 Rocket.Chat, from their server). CatFin serves posters at `/CatFin/Poster/<id>.jpeg`
 without a login, as Jellyfin does with its own images.
 
+So far only Telegram has been tried with the real service; the others were tested against a
+stand-in server. If something does not work, please open an
+[issue](https://github.com/pussycaat/CatFin/issues).
+
 WhatsApp is not here: its official API lets a business write first only with a template
 approved by Meta.
 
@@ -77,6 +81,11 @@ machine. It needs only Docker.
 
 Releases are built only by GitHub Actions. Change `<Version>` in the csproj, commit, and push
 an annotated tag: `git tag -a v1.0.1.0 -m "What has changed"`.
+
+## Made with AI
+
+CatFin was made with [Claude](https://claude.com/claude-code), an AI by Anthropic: it wrote
+the code, the tests and this text at the direction of the repository's owner.
 
 ## License
 

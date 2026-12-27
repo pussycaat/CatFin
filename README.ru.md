@@ -54,6 +54,9 @@ Slack, Mattermost, Rocket.Chat, Matrix, Signal, Microsoft Teams, Google Chat**.
 сервера). CatFin отдаёт постеры по адресу `/CatFin/Poster/<id>.jpeg` без входа, как и сам
 Jellyfin свои картинки.
 
+С настоящим сервисом пока проверен только Telegram, остальные — на заглушке. Если что-то не
+работает, напишите в [Issues](https://github.com/pussycaat/CatFin/issues).
+
 WhatsApp нет: официальный API позволяет бизнесу писать первым только по шаблону,
 одобренному Meta.
 
@@ -77,6 +80,11 @@ WhatsApp нет: официальный API позволяет бизнесу п
 
 Релизы собирает только GitHub Actions. Измените `<Version>` в csproj, сделайте коммит и
 отправьте тег с описанием: `git tag -a v1.0.1.0 -m "Что изменилось"`.
+
+## Сделано с помощью ИИ
+
+CatFin сделан с помощью [Claude](https://claude.com/claude-code), ИИ компании Anthropic: он
+написал код, тесты и этот текст по заданию владельца репозитория.
 
 ## Лицензия
 
