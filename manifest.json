@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/pussycaat/CatFin/main/images/catfin.png",
     "versions": [
       {
+        "version": "1.2.0.0",
+        "changelog": "Choose the libraries to post from\nNew items are posted only from the libraries ticked in the settings. All of them are ticked at first, so nothing changes after the update. What is added to a library while it is off is not posted later.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/pussycaat/CatFin/releases/download/v1.2.0.0/catfin_1.2.0.0.zip",
+        "checksum": "4a4514e8309ffc0b2d1e3e910d56b8d2",
+        "timestamp": "2026-12-27T23:23:51Z"
+      },
+      {
         "version": "1.1.0.0",
         "changelog": "Eight more messengers and an English settings page\nNews can go to several places at once: Telegram, Discord, Slack, Mattermost, Rocket.Chat, Matrix, Signal, Microsoft Teams and Google Chat. The settings of 1.0 are kept. The settings page is in English or Russian, following the language of Jellyfin.",
         "targetAbi": "12.0.0.0",
