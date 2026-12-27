@@ -13,9 +13,22 @@ public sealed class TrackerState
 
     /// <summary>Gets or sets the waiting items with the time each was first seen.</summary>
     public Dictionary<Guid, DateTime> Pending { get; set; } = [];
+
+    /// <summary>Gets or sets what is ready but has not reached every destination yet.</summary>
+    public List<QueuedNews> Queue { get; set; } = [];
 }
 
 public sealed record NewsGroup(IReadOnlyList<MediaEntry> Items, bool IsNewSeries);
+
+public sealed class QueuedNews
+{
+    public required NewsGroup Group { get; init; }
+
+    public required DateTime Since { get; init; }
+
+    /// <summary>Gets or sets the ids of the destinations still to be served.</summary>
+    public required List<string> Remaining { get; set; }
+}
 
 /// <summary>Decides what is new and when it is time to post it.</summary>
 public static class Tracker

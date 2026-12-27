@@ -6,46 +6,7 @@
      data-require="emby-input,emby-button,emby-select,emby-checkbox">
   <div data-role="content">
     <div class="content-primary">
-      <form id="CatFinForm">
-        <h1>CatFin</h1>
-        <p>Новые фильмы и серии в Telegram. Серии одного сериала приходят одним сообщением.
-           Чтобы начать, создайте бота в @BotFather и добавьте его администратором в канал.</p>
-        <div class="inputContainer">
-          <input is="emby-input" type="password" id="BotToken" label="Токен бота" autocomplete="off">
-        </div>
-        <div class="inputContainer">
-          <input is="emby-input" type="text" id="ChatId" label="ID чата или @имя канала">
-          <div class="fieldDescription">ID закрытого канала начинается с -100.</div>
-        </div>
-        <div class="inputContainer">
-          <input is="emby-input" type="text" id="ThreadId" label="ID темы (для групп с темами)">
-        </div>
-        <div class="inputContainer">
-          <input is="emby-input" type="url" id="ServerUrl" label="Адрес Jellyfin для ссылки">
-          <div class="fieldDescription">Например, https://jellyfin.example.com. Если пусто, ссылки в сообщении не будет.</div>
-        </div>
-        <div class="selectContainer">
-          <select is="emby-select" id="Language" label="Язык сообщений">
-            <option value="ru">Русский</option>
-            <option value="en">English</option>
-          </select>
-        </div>
-        <div class="inputContainer">
-          <input is="emby-input" type="number" min="0" max="1440" required id="QuietMinutes" label="Ждать новых серий, минут">
-          <div class="fieldDescription">Сообщение уходит, когда столько времени не появлялось новых серий этого сериала.</div>
-        </div>
-        <div class="inputContainer">
-          <input is="emby-input" type="number" min="0" max="10080" required id="MetadataWaitMinutes" label="Ждать описания, минут">
-          <div class="fieldDescription">Если Jellyfin не распознал новинку за это время, она уйдёт как есть.</div>
-        </div>
-        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="EnableMovies"><span>Фильмы</span></label>
-        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="EnableEpisodes"><span>Серии</span></label>
-        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="SendPoster"><span>Постер</span></label>
-        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="SendOverview"><span>Описание</span></label>
-        <button is="emby-button" type="submit" class="raised button-submit block"><span>Сохранить</span></button>
-        <button is="emby-button" type="button" id="SendSample" class="raised block"><span>Сохранить и отправить пример</span></button>
-        <div class="fieldDescription">Пример: последний добавленный фильм или серия.</div>
-      </form>
+      <form id="CatFinForm"></form>
     </div>
   </div>
   <script type="text/javascript">
@@ -53,15 +14,138 @@
       const id = 'c0f1d1a4-6f0e-4d5b-9a53-3f1c7e2b8d64';
       const page = document.querySelector('#CatFinPage');
       const field = name => page.querySelector('#' + name);
-      const texts = ['BotToken', 'ChatId', 'ThreadId', 'ServerUrl', 'Language'];
+      // Jellyfin keeps the language of its interface here.
+      const russian = /^ru\b/i.test(document.documentElement.lang);
+      const t = (english, inRussian) => russian ? inRussian : english;
+      const texts = ['ServerUrl', 'Language'];
       const numbers = ['QuietMinutes', 'MetadataWaitMinutes'];
       const flags = ['EnableMovies', 'EnableEpisodes', 'SendPoster', 'SendOverview'];
+
+      // {{English|Russian}}. Not a template expression: Jellyfin replaces those in the page itself.
+      field('CatFinForm').innerHTML = `
+        <h1>CatFin</h1>
+        <p>{{New films and episodes in your messengers. Episodes of a series that arrive together come as one message.|Новые фильмы и серии в мессенджерах. Серии одного сериала приходят одним сообщением.}}</p>
+
+        <h2>{{Where to post|Куда присылать}}</h2>
+        <div id="Destinations"></div>
+        <button is="emby-button" type="button" id="AddDestination" class="raised block"><span>{{Add a destination|Добавить получателя}}</span></button>
+
+        <h2>{{Message|Сообщение}}</h2>
+        <div class="inputContainer">
+          <input is="emby-input" type="url" id="ServerUrl" label="{{Jellyfin address on the internet|Адрес Jellyfin из интернета}}">
+          <div class="fieldDescription">{{For example, https://jellyfin.example.com. Needed for the link. Slack, Mattermost, Rocket.Chat, Teams and Google Chat also download the poster from it.|Например, https://jellyfin.example.com. Нужен для ссылки. Slack, Mattermost, Rocket.Chat, Teams и Google Chat ещё и скачивают по нему постер.}}</div>
+        </div>
+        <div class="selectContainer">
+          <select is="emby-select" id="Language" label="{{Message language|Язык сообщений}}">
+            <option value="ru">Русский</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+        <div class="inputContainer">
+          <input is="emby-input" type="number" min="0" max="1440" required id="QuietMinutes" label="{{Wait for more episodes, minutes|Ждать новых серий, минут}}">
+          <div class="fieldDescription">{{A message is sent once no new episodes of the series have appeared for this long.|Сообщение уходит, когда столько времени не появлялось новых серий этого сериала.}}</div>
+        </div>
+        <div class="inputContainer">
+          <input is="emby-input" type="number" min="0" max="10080" required id="MetadataWaitMinutes" label="{{Wait for metadata, minutes|Ждать описания, минут}}">
+          <div class="fieldDescription">{{If Jellyfin has not identified a new item by then, it is posted as it is.|Если Jellyfin не распознал новинку за это время, она уйдёт как есть.}}</div>
+        </div>
+        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="EnableMovies"><span>{{Films|Фильмы}}</span></label>
+        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="EnableEpisodes"><span>{{Episodes|Серии}}</span></label>
+        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="SendPoster"><span>{{Poster|Постер}}</span></label>
+        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="SendOverview"><span>{{Description|Описание}}</span></label>
+        <button is="emby-button" type="submit" class="raised button-submit block"><span>{{Save|Сохранить}}</span></button>`
+        .replace(/\{\{(.+?)\|(.+?)\}\}/g, (_, english, inRussian) => t(english, inRussian));
+
+      // For every messenger: its name, a hint, and the labels of the fields it uses.
+      const webhook = hint => ({ hint: hint, Url: t('Webhook address', 'Адрес вебхука') });
+      const messengers = {
+        telegram: {
+          title: 'Telegram', Token: t('Bot token', 'Токен бота'), Target: t('Chat ID or @channel name', 'ID чата или @имя канала'), ThreadId: t('Topic ID (optional)', 'ID темы (необязательно)'),
+          hint: t('Create a bot with @BotFather and make it an administrator of the channel. The ID of a private channel starts with -100.', 'Создайте бота в @BotFather и добавьте его администратором в канал. ID закрытого канала начинается с -100.')
+        },
+        discord: Object.assign({ title: 'Discord', ThreadId: t('Thread ID (optional)', 'ID ветки (необязательно)') },
+          webhook(t('Edit Channel → Integrations → Webhooks.', 'Настройки канала → Интеграции → Вебхуки.'))),
+        slack: Object.assign({ title: 'Slack' }, webhook(t('Create an app at api.slack.com/apps and turn on Incoming Webhooks.', 'Создайте приложение на api.slack.com/apps и включите Incoming Webhooks.'))),
+        mattermost: Object.assign({ title: 'Mattermost' }, webhook(t('Integrations → Incoming Webhooks.', 'Интеграции → Входящие вебхуки.'))),
+        rocketchat: Object.assign({ title: 'Rocket.Chat' }, webhook(t('Administration → Integrations → New → Incoming.', 'Управление → Интеграции → Новая → Входящий вебхук.'))),
+        matrix: {
+          title: 'Matrix', Url: t('Server address', 'Адрес сервера'), Token: 'Access token', Target: t('Room ID', 'ID комнаты'),
+          hint: t('A room ID starts with “!”. The room must not be encrypted, and the bot must be a member of it.', 'ID комнаты начинается с «!». Комната должна быть без шифрования, а бот — её участником.')
+        },
+        signal: {
+          title: 'Signal', Url: t('Address of signal-cli-rest-api', 'Адрес signal-cli-rest-api'), Sender: t('Sender number', 'Номер отправителя'), Target: t('Recipients, separated by commas', 'Получатели через запятую'),
+          hint: t('Needs your own signal-cli-rest-api server. Recipients are numbers such as +48123456789 or groups such as group.abc.', 'Нужен свой сервер signal-cli-rest-api. Получатели: номера вида +48123456789 или группы вида group.abc.')
+        },
+        teams: Object.assign({ title: 'Microsoft Teams' },
+          webhook(t('Channel → Workflows → post to a channel when a webhook request is received.', 'Канал → Workflows → публикация в канал при получении запроса вебхука.'))),
+        googlechat: Object.assign({ title: 'Google Chat' },
+          webhook(t('Space → Apps & integrations → Webhooks. Needs a Google Workspace account.', 'Чат-группа → Приложения и интеграции → Вебхуки. Нужен аккаунт Google Workspace.')))
+      };
+      const names = ['Url', 'Token', 'Sender', 'Target', 'ThreadId'];
+
+      // Webhook addresses and tokens let anybody post, so they are hidden on the screen.
+      const secret = (type, name) => name === 'Token' || (name === 'Url' && type !== 'matrix' && type !== 'signal');
+
+      function read(card) {
+        const destination = { Id: card.dataset.id, Type: card.dataset.type, Name: '', Enabled: card.querySelector('.enabled').checked };
+        destination.Name = card.querySelector('.name').value.trim();
+        names.forEach(name => {
+          const input = card.querySelector('[data-name="' + name + '"]');
+          destination[name] = input ? input.value.trim() : '';
+        });
+        return destination;
+      }
+
+      function draw(destination) {
+        const messenger = messengers[destination.Type] || { title: destination.Type, hint: '' };
+        const card = document.createElement('fieldset');
+        card.className = 'verticalSection';
+        card.style.cssText = 'border:1px solid rgba(128,128,128,.4);border-radius:.4em;padding:1em;margin:0 0 1em';
+        card.dataset.id = destination.Id;
+        card.dataset.type = destination.Type;
+        // Only constants of this page go into the markup, values are set below.
+        card.innerHTML =
+          '<div class="selectContainer"><select is="emby-select" class="type" label="' + t('Messenger', 'Мессенджер') + '">'
+          + Object.keys(messengers).map(type => '<option value="' + type + '">' + messengers[type].title + '</option>').join('')
+          + '</select><div class="fieldDescription">' + messenger.hint + '</div></div>'
+          + names.filter(name => messenger[name]).map(name =>
+            '<div class="inputContainer"><input is="emby-input" autocomplete="off" type="'
+            + (secret(destination.Type, name) ? 'password' : 'text')
+            + '" data-name="' + name + '" label="' + messenger[name] + '"></div>').join('')
+          + '<div class="inputContainer"><input is="emby-input" type="text" class="name" label="' + t('Note to yourself (optional)', 'Заметка для себя (необязательно)') + '"></div>'
+          + '<label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" class="enabled"><span>' + t('Enabled', 'Включён') + '</span></label>'
+          + '<button is="emby-button" type="button" class="raised sample"><span>' + t('Save and send a sample', 'Сохранить и отправить пример') + '</span></button> '
+          + '<button is="emby-button" type="button" class="raised remove"><span>' + t('Remove', 'Удалить') + '</span></button>';
+        card.querySelector('.type').value = destination.Type;
+        card.querySelector('.name').value = destination.Name || '';
+        card.querySelector('.enabled').checked = destination.Enabled;
+        card.querySelectorAll('[data-name]').forEach(input => { input.value = destination[input.dataset.name] || ''; });
+
+        card.querySelector('.type').addEventListener('change', event => {
+          const changed = read(card);
+          changed.Type = event.target.value;
+          // A token of one messenger means nothing to another.
+          names.forEach(name => { changed[name] = ''; });
+          card.replaceWith(draw(changed));
+        });
+        card.querySelector('.remove').addEventListener('click', () => card.remove());
+        card.querySelector('.sample').addEventListener('click', () => sample(card.dataset.id));
+        return card;
+      }
+
+      function add() {
+        const bytes = crypto.getRandomValues(new Uint8Array(16));
+        field('Destinations').append(draw({
+          Id: Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join(''), Type: 'telegram', Enabled: true
+        }));
+      }
 
       function load() {
         Dashboard.showLoadingMsg();
         ApiClient.getPluginConfiguration(id).then(config => {
           texts.concat(numbers).forEach(name => { field(name).value = config[name]; });
           flags.forEach(name => { field(name).checked = config[name]; });
+          field('Destinations').replaceChildren(...(config.Destinations || []).map(draw));
         }).finally(() => Dashboard.hideLoadingMsg());
       }
 
@@ -70,31 +154,32 @@
           texts.forEach(name => { config[name] = field(name).value.trim(); });
           numbers.forEach(name => { config[name] = parseInt(field(name).value, 10); });
           flags.forEach(name => { config[name] = field(name).checked; });
+          config.Destinations = Array.from(field('Destinations').children, read);
           return ApiClient.updatePluginConfiguration(id, config);
         });
       }
 
-      page.addEventListener('pageshow', load);
-
-      field('CatFinForm').addEventListener('submit', event => {
-        event.preventDefault();
-        save().then(result => Dashboard.processPluginConfigurationUpdateResult(result),
-          () => Dashboard.alert('Не удалось сохранить настройки'));
-      });
-
-      field('SendSample').addEventListener('click', () => {
+      function sample(destination) {
         if (!field('CatFinForm').reportValidity()) {
           return;
         }
 
         Dashboard.showLoadingMsg();
         save()
-          .then(() => ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('CatFin/Sample'), dataType: 'json' }))
-          .then(result => {
-            const ok = result.Ok ?? result.ok;
-            Dashboard.alert(ok ? 'Пример отправлен' : 'Telegram: ' + (result.Error ?? result.error));
-          }, () => Dashboard.alert('Не удалось отправить пример, причина в логе Jellyfin'))
+          .then(() => ApiClient.ajax({
+            type: 'POST', url: ApiClient.getUrl('CatFin/Sample', { destination: destination }), dataType: 'json'
+          }))
+          .then(result => Dashboard.alert(result.Ok ? t('Sample sent', 'Пример отправлен') : t('Not sent: ', 'Не отправлено: ') + result.Error),
+            () => Dashboard.alert(t('Could not send the sample, see the Jellyfin log for the reason', 'Не удалось отправить пример, причина в логе Jellyfin')))
           .finally(() => Dashboard.hideLoadingMsg());
+      }
+
+      page.addEventListener('pageshow', load);
+      field('AddDestination').addEventListener('click', add);
+      field('CatFinForm').addEventListener('submit', event => {
+        event.preventDefault();
+        save().then(result => Dashboard.processPluginConfigurationUpdateResult(result),
+          () => Dashboard.alert(t('Could not save the settings', 'Не удалось сохранить настройки')));
       });
     })();
   </script>

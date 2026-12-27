@@ -1,6 +1,9 @@
+using System;
+using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using Jellyfin.Plugin.CatFin.Messengers;
 using MediaBrowser.Common.Api;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -11,19 +14,24 @@ namespace Jellyfin.Plugin.CatFin;
 public sealed record SampleResult(bool Ok, string? Error);
 
 [ApiController]
-[Authorize(Policy = Policies.RequiresElevation)]
 [Route("CatFin")]
 public class CatFinController(Announcer announcer) : ControllerBase
 {
-    /// <summary>Posts the latest film or episode with the saved settings.</summary>
+    /// <summary>Sends the latest film or episode to one destination of the saved settings.</summary>
     [HttpPost("Sample")]
+    [Authorize(Policy = Policies.RequiresElevation)]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public async Task<ActionResult<SampleResult>> Sample(CancellationToken cancellationToken)
+    public async Task<ActionResult<SampleResult>> Sample([FromQuery] string destination, CancellationToken cancellationToken)
     {
         var config = Plugin.Instance!.Configuration;
-        if (string.IsNullOrWhiteSpace(config.BotToken) || string.IsNullOrWhiteSpace(config.ChatId))
+        if (config.Destinations.FirstOrDefault(candidate => candidate.Id == destination) is not { } found)
         {
-            return new SampleResult(false, "Bot token or chat ID is empty");
+            return new SampleResult(false, "There is no such destination");
+        }
+
+        if (announcer.Problem(found) is { } problem)
+        {
+            return new SampleResult(false, problem);
         }
 
         if (announcer.Latest() is not { } group)
@@ -33,16 +41,30 @@ public class CatFinController(Announcer announcer) : ControllerBase
 
         try
         {
-            await announcer.AnnounceAsync(config, group, cancellationToken).ConfigureAwait(false);
+            var news = await announcer.BuildAsync(config, group, cancellationToken).ConfigureAwait(false);
+            await announcer.SendAsync(found, news, cancellationToken).ConfigureAwait(false);
             return new SampleResult(true, null);
         }
-        catch (TelegramException exception)
+        catch (Exception exception) when (exception is MessengerException or HttpRequestException)
         {
             return new SampleResult(false, exception.Message);
         }
-        catch (HttpRequestException exception)
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return new SampleResult(false, exception.Message);
+            return new SampleResult(false, "No answer within a minute");
         }
     }
+
+    /// <summary>
+    /// A poster for the messengers that fetch it themselves. Open to everybody, as the
+    /// images of Jellyfin itself are.
+    /// </summary>
+    [HttpGet("Poster/{id:guid}.jpeg")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> Poster(Guid id, CancellationToken cancellationToken)
+        => await announcer.PosterAsync(id, cancellationToken).ConfigureAwait(false) is { } image
+            ? File(image, "image/jpeg")
+            : NotFound();
 }

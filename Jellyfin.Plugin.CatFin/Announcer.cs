@@ -6,8 +6,10 @@ using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Data.Enums;
 using Jellyfin.Plugin.CatFin.Configuration;
+using Jellyfin.Plugin.CatFin.Messengers;
 using MediaBrowser.Controller.Drawing;
 using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Drawing;
@@ -16,9 +18,9 @@ using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.CatFin;
 
-/// <summary>Reads the library and turns a group of new items into a Telegram message.</summary>
+/// <summary>Reads the library and sends a group of new items to a destination.</summary>
 public sealed class Announcer(
-    ILibraryManager libraryManager, IImageProcessor imageProcessor, TelegramClient telegram, ILogger<Announcer> logger)
+    ILibraryManager libraryManager, IImageProcessor imageProcessor, IEnumerable<IMessenger> messengers, ILogger<Announcer> logger)
 {
     public List<MediaEntry> ReadLibrary()
         => libraryManager.GetItemList(new InternalItemsQuery
@@ -42,47 +44,94 @@ public sealed class Announcer(
         return item is null ? null : new NewsGroup([ToEntry(item)], false);
     }
 
-    public async Task AnnounceAsync(PluginConfiguration config, NewsGroup group, CancellationToken cancellationToken)
+    /// <summary>What is wrong with the settings of a destination, or null.</summary>
+    public string? Problem(Destination destination)
     {
-        var builder = new MessageBuilder(config.Language);
+        if (Messenger(destination) is not { } messenger)
+        {
+            return "Unknown messenger: " + destination.Type;
+        }
+
+        var empty = messenger.Required.Where(name => string.IsNullOrWhiteSpace(name switch
+        {
+            nameof(Destination.Url) => destination.Url,
+            nameof(Destination.Token) => destination.Token,
+            nameof(Destination.Target) => destination.Target,
+            nameof(Destination.Sender) => destination.Sender,
+            _ => throw new InvalidOperationException(name)
+        })).ToList();
+        return empty.Count == 0 ? null : "Empty settings: " + string.Join(", ", empty);
+    }
+
+    /// <summary>Builds the message. The poster is read here, once for all destinations.</summary>
+    public async Task<News> BuildAsync(PluginConfiguration config, NewsGroup group, CancellationToken cancellationToken)
+    {
+        var builder = new NewsBuilder(config.Language);
+        var server = string.IsNullOrWhiteSpace(config.ServerUrl) ? null : config.ServerUrl.Trim().TrimEnd('/');
         var first = group.Items[0];
         var item = Find(first.Id);
-        string text;
-        byte[]? photo;
+        News news;
+        string? overview;
+        Guid linkTo;
+        BaseItem?[] posters;
         if (first.IsMovie)
         {
-            text = builder.Movie(first, Overview(item), Link(first.Id));
-            photo = await PosterAsync(item).ConfigureAwait(false);
+            news = builder.Movie(first);
+            overview = item?.Overview;
+            linkTo = first.Id;
+            posters = [item];
         }
         else
         {
             var series = Find(first.SeriesId);
-            var single = !group.IsNewSeries && group.Items.All(entry => entry.Key == first.Key);
             var season = !group.IsNewSeries && group.Items.All(entry => entry.SeasonId == first.SeasonId)
                 ? Find(first.SeasonId)
                 : null;
-            text = single
-                ? builder.Episode(first, Overview(item) ?? Overview(series), Link(first.Id))
-                : builder.Series(group, series?.ProductionYear, Overview(series), Link(series?.Id ?? first.Id));
-            photo = await PosterAsync(season, series).ConfigureAwait(false);
+            var single = !group.IsNewSeries && group.Items.All(entry => entry.Key == first.Key);
+            news = single ? builder.Episode(first) : builder.Series(group, series?.ProductionYear);
+            overview = single && !string.IsNullOrWhiteSpace(item?.Overview) ? item.Overview : series?.Overview;
+            linkTo = single ? first.Id : series?.Id ?? first.Id;
+            posters = [season, series];
         }
 
-        await telegram.SendAsync(config, text, photo, cancellationToken).ConfigureAwait(false);
-
-        string? Overview(BaseItem? from)
-            => config.SendOverview && !string.IsNullOrWhiteSpace(from?.Overview) ? from.Overview : null;
-
-        string? Link(Guid id)
-            => string.IsNullOrWhiteSpace(config.ServerUrl)
-                ? null
-                : builder.Link($"{config.ServerUrl.Trim().TrimEnd('/')}/web/#/details?id={id:N}");
-
-        async Task<byte[]?> PosterAsync(params BaseItem?[] candidates)
-            => config.SendPoster ? await ReadPosterAsync(candidates, cancellationToken).ConfigureAwait(false) : null;
+        var (owner, poster) = config.SendPoster
+            ? await ReadPosterAsync(posters, cancellationToken).ConfigureAwait(false)
+            : (null, null);
+        return news with
+        {
+            Overview = config.SendOverview ? overview : null,
+            LinkUrl = server is null ? null : $"{server}/web/#/details?id={linkTo:N}",
+            Poster = poster,
+            PosterUrl = server is null || owner is null ? null : $"{server}/CatFin/Poster/{owner.Id:N}.jpeg"
+        };
     }
+
+    public async Task SendAsync(Destination destination, News news, CancellationToken cancellationToken)
+    {
+        var messenger = Messenger(destination) ?? throw new InvalidOperationException(Problem(destination));
+        try
+        {
+            await messenger.SendAsync(destination, news, cancellationToken).ConfigureAwait(false);
+        }
+        catch (MessengerException exception) when (exception.IsAboutMessage && news.HasPoster)
+        {
+            // Often it is about the picture. If it is not, this fails too.
+            logger.LogInformation("{Messenger} refused the message with the poster: {Reason}", destination.Type, exception.Message);
+            await messenger.SendAsync(destination, news.WithoutPoster(), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>The poster of a film, a series or a season, or null.</summary>
+    public async Task<byte[]?> PosterAsync(Guid id, CancellationToken cancellationToken)
+        => Find(id) is { } item and (Movie or Series or Season)
+            ? (await ReadPosterAsync([item], cancellationToken).ConfigureAwait(false)).Image
+            : null;
 
     // GetItemById throws on an empty id.
     private BaseItem? Find(Guid id) => id == Guid.Empty ? null : libraryManager.GetItemById(id);
+
+    private IMessenger? Messenger(Destination destination)
+        => messengers.FirstOrDefault(messenger => messenger.Types.Contains(destination.Type));
 
     private static MediaEntry ToEntry(BaseItem item)
     {
@@ -111,8 +160,9 @@ public sealed class Announcer(
         };
     }
 
-    /// <summary>The first poster that exists, scaled down: Telegram takes 10 MB at most.</summary>
-    private async Task<byte[]?> ReadPosterAsync(IEnumerable<BaseItem?> candidates, CancellationToken cancellationToken)
+    /// <summary>The first poster that exists, scaled down: messengers limit the size.</summary>
+    private async Task<(BaseItem? Owner, byte[]? Image)> ReadPosterAsync(
+        IEnumerable<BaseItem?> candidates, CancellationToken cancellationToken)
     {
         foreach (var item in candidates)
         {
@@ -139,7 +189,7 @@ public sealed class Announcer(
                     Quality = 90,
                     SupportedOutputFormats = [ImageFormat.Jpg]
                 }).ConfigureAwait(false);
-                return await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+                return (item, await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false));
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -147,6 +197,6 @@ public sealed class Announcer(
             }
         }
 
-        return null;
+        return (null, null);
     }
 }

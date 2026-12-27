@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Text.Json.Serialization;
 
 namespace Jellyfin.Plugin.CatFin;
 
@@ -32,12 +33,15 @@ public sealed record MediaEntry
     /// <summary>
     /// Gets a key that survives a renamed folder or a replaced file, which give an item a new id.
     /// </summary>
+    [JsonIgnore]
     public string Key => IsMovie
         ? string.Create(CultureInfo.InvariantCulture, $"movie|{Name}|{Year}")
         : SeriesPrefix + string.Create(CultureInfo.InvariantCulture, $"{Season}|{(Number is null ? Name : Number)}");
 
+    [JsonIgnore]
     public string SeriesPrefix => $"episode|{SeriesName}|";
 
     /// <summary>Gets what is posted together: a film (all its versions) or a series.</summary>
+    [JsonIgnore]
     public string Group => IsMovie ? Key : SeriesPrefix;
 }

@@ -5,38 +5,74 @@ using System.Linq;
 
 namespace Jellyfin.Plugin.CatFin;
 
-/// <summary>Builds the text of a message in the HTML subset Telegram understands.</summary>
-public sealed class MessageBuilder(string language)
+/// <summary>A message, not yet in the format of any messenger.</summary>
+public sealed record News
 {
-    // Telegram allows 1024 characters under a photo. The rest is for the link.
-    private const int CaptionLimit = 980;
-    private const int OverviewLimit = 700;
+    public required string Title { get; init; }
+
+    /// <summary>Name of the film or series, with the year when it matters.</summary>
+    public required string Headline { get; init; }
+
+    public IReadOnlyList<string> Lines { get; init; } = [];
+
+    public string? Overview { get; init; }
+
+    public string? LinkUrl { get; init; }
+
+    public required string LinkText { get; init; }
+
+    public byte[]? Poster { get; init; }
+
+    /// <summary>Address of the same poster, for messengers that fetch it themselves.</summary>
+    public string? PosterUrl { get; init; }
+
+    public bool HasPoster => Poster is not null || PosterUrl is not null;
+
+    public News WithoutPoster() => this with { Poster = null, PosterUrl = null };
+}
+
+/// <summary>Puts into words what has been added.</summary>
+public sealed class NewsBuilder(string language)
+{
     private const int NameLimit = 100;
     private const int MaxSeasonLines = 8;
     private const int MaxNames = 5;
 
     private readonly bool _ru = language != "en";
 
-    public string Movie(MediaEntry movie, string? overview, string? link)
-        => Compose(T("🎬 Новый фильм", "🎬 New film"), [Bold(movie.Name, movie.Year)], overview, link);
+    private string Untitled => T("Без названия", "Untitled");
 
-    public string Episode(MediaEntry episode, string? overview, string? link)
+    public News Movie(MediaEntry movie) => new()
     {
-        List<string> lines = [Bold(episode.SeriesName, null), .. SeasonLines([episode])];
+        Title = T("🎬 Новый фильм", "🎬 New film"),
+        Headline = Headline(movie.Name, movie.Year),
+        LinkText = LinkText
+    };
+
+    public News Episode(MediaEntry episode)
+    {
+        var lines = SeasonLines([episode]);
         if (episode.Number is not null && episode.Name.Length > 0)
         {
-            lines.Add(T("«", "“") + Escape(Shorten(episode.Name, NameLimit)) + T("»", "”"));
+            lines.Add(T("«", "“") + Text.Shorten(episode.Name, NameLimit) + T("»", "”"));
         }
 
-        return Compose(T("📺 Новая серия", "📺 New episode"), lines, overview, link);
+        return new()
+        {
+            Title = T("📺 Новая серия", "📺 New episode"),
+            Headline = Headline(episode.SeriesName, null),
+            Lines = lines,
+            LinkText = LinkText
+        };
     }
 
-    public string Series(NewsGroup group, int? year, string? overview, string? link)
-        => Compose(
-            group.IsNewSeries ? T("🆕 Новый сериал", "🆕 New series") : T("📺 Новые серии", "📺 New episodes"),
-            [Bold(group.Items[0].SeriesName, group.IsNewSeries ? year : null), .. SeasonLines(group.Items)],
-            overview,
-            link);
+    public News Series(NewsGroup group, int? year) => new()
+    {
+        Title = group.IsNewSeries ? T("🆕 Новый сериал", "🆕 New series") : T("📺 Новые серии", "📺 New episodes"),
+        Headline = Headline(group.Items[0].SeriesName, group.IsNewSeries ? year : null),
+        Lines = SeasonLines(group.Items),
+        LinkText = LinkText
+    };
 
     /// <summary>[1, 2, 3, 5] becomes "1–3, 5".</summary>
     public static string Ranges(IEnumerable<int> numbers)
@@ -59,46 +95,11 @@ public sealed class MessageBuilder(string language)
             : string.Create(CultureInfo.InvariantCulture, $"{part.First}–{part.Last}")));
     }
 
-    private static string Escape(string text)
-        => text.Replace("&", "&amp;", StringComparison.Ordinal)
-            .Replace("<", "&lt;", StringComparison.Ordinal)
-            .Replace(">", "&gt;", StringComparison.Ordinal)
-            .Replace("\"", "&quot;", StringComparison.Ordinal);
+    private string LinkText => T("Открыть в Jellyfin", "Open in Jellyfin");
 
-    private static string Shorten(string text, int limit)
-    {
-        text = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        if (text.Length <= limit)
-        {
-            return text;
-        }
-
-        // Never cut a surrogate pair in half.
-        var end = char.IsHighSurrogate(text[limit - 1]) ? limit - 1 : limit;
-        var space = text.LastIndexOf(' ', end - 1);
-        return text[..(space > limit / 2 ? space : end)].TrimEnd(' ', '.', ',', ';', ':') + "…";
-    }
-
-    private static string Compose(string title, IEnumerable<string> lines, string? overview, string? link)
-    {
-        var text = title + "\n" + string.Join('\n', lines);
-        var limit = Math.Min(OverviewLimit, CaptionLimit - text.Length);
-        if (!string.IsNullOrWhiteSpace(overview) && limit >= 100)
-        {
-            text += "\n\n" + Escape(Shorten(overview, limit));
-        }
-
-        return link is null ? text : text + "\n\n" + link;
-    }
-
-    public string Link(string url)
-        => $"<a href=\"{Escape(url)}\">{T("Открыть в Jellyfin", "Open in Jellyfin")}</a>";
-
-    private string Bold(string name, int? year)
-        => $"<b>{Escape(Shorten(name.Length > 0 ? name : Untitled, NameLimit))}</b>"
+    private string Headline(string name, int? year)
+        => Text.Shorten(name.Length > 0 ? name : Untitled, NameLimit)
             + (year is null ? string.Empty : string.Create(CultureInfo.InvariantCulture, $" ({year})"));
-
-    private string Untitled => T("Без названия", "Untitled");
 
     private List<string> SeasonLines(IReadOnlyList<MediaEntry> episodes)
     {
@@ -117,7 +118,7 @@ public sealed class MessageBuilder(string language)
             }
 
             var names = season.Where(episode => episode.Number is null)
-                .Select(episode => Escape(Shorten(episode.Name.Length > 0 ? episode.Name : Untitled, 40))).ToList();
+                .Select(episode => Text.Shorten(episode.Name.Length > 0 ? episode.Name : Untitled, 40)).ToList();
             parts.AddRange(names.Take(MaxNames));
             if (names.Count > MaxNames)
             {
