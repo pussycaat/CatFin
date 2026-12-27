@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html>
+<head><title>CatFin</title></head>
+<body>
+<div id="CatFinPage" data-role="page" class="page type-interior pluginConfigurationPage"
+     data-require="emby-input,emby-button,emby-select,emby-checkbox">
+  <div data-role="content">
+    <div class="content-primary">
+      <form id="CatFinForm">
+        <h1>CatFin</h1>
+        <p>Новые фильмы и серии в Telegram. Серии одного сериала приходят одним сообщением.
+           Чтобы начать, создайте бота в @BotFather и добавьте его администратором в канал.</p>
+        <div class="inputContainer">
+          <input is="emby-input" type="password" id="BotToken" label="Токен бота" autocomplete="off">
+        </div>
+        <div class="inputContainer">
+          <input is="emby-input" type="text" id="ChatId" label="ID чата или @имя канала">
+          <div class="fieldDescription">ID закрытого канала начинается с -100.</div>
+        </div>
+        <div class="inputContainer">
+          <input is="emby-input" type="text" id="ThreadId" label="ID темы (для групп с темами)">
+        </div>
+        <div class="inputContainer">
+          <input is="emby-input" type="url" id="ServerUrl" label="Адрес Jellyfin для ссылки">
+          <div class="fieldDescription">Например, https://jellyfin.example.com. Если пусто, ссылки в сообщении не будет.</div>
+        </div>
+        <div class="selectContainer">
+          <select is="emby-select" id="Language" label="Язык сообщений">
+            <option value="ru">Русский</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+        <div class="inputContainer">
+          <input is="emby-input" type="number" min="0" max="1440" required id="QuietMinutes" label="Ждать новых серий, минут">
+          <div class="fieldDescription">Сообщение уходит, когда столько времени не появлялось новых серий этого сериала.</div>
+        </div>
+        <div class="inputContainer">
+          <input is="emby-input" type="number" min="0" max="10080" required id="MetadataWaitMinutes" label="Ждать описания, минут">
+          <div class="fieldDescription">Если Jellyfin не распознал новинку за это время, она уйдёт как есть.</div>
+        </div>
+        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="EnableMovies"><span>Фильмы</span></label>
+        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="EnableEpisodes"><span>Серии</span></label>
+        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="SendPoster"><span>Постер</span></label>
+        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="SendOverview"><span>Описание</span></label>
+        <button is="emby-button" type="submit" class="raised button-submit block"><span>Сохранить</span></button>
+        <button is="emby-button" type="button" id="SendSample" class="raised block"><span>Сохранить и отправить пример</span></button>
+        <div class="fieldDescription">Пример: последний добавленный фильм или серия.</div>
+      </form>
+    </div>
+  </div>
+  <script type="text/javascript">
+    (function () {
+      const id = 'c0f1d1a4-6f0e-4d5b-9a53-3f1c7e2b8d64';
+      const page = document.querySelector('#CatFinPage');
+      const field = name => page.querySelector('#' + name);
+      const texts = ['BotToken', 'ChatId', 'ThreadId', 'ServerUrl', 'Language'];
+      const numbers = ['QuietMinutes', 'MetadataWaitMinutes'];
+      const flags = ['EnableMovies', 'EnableEpisodes', 'SendPoster', 'SendOverview'];
+
+      function load() {
+        Dashboard.showLoadingMsg();
+        ApiClient.getPluginConfiguration(id).then(config => {
+          texts.concat(numbers).forEach(name => { field(name).value = config[name]; });
+          flags.forEach(name => { field(name).checked = config[name]; });
+        }).finally(() => Dashboard.hideLoadingMsg());
+      }
+
+      function save() {
+        return ApiClient.getPluginConfiguration(id).then(config => {
+          texts.forEach(name => { config[name] = field(name).value.trim(); });
+          numbers.forEach(name => { config[name] = parseInt(field(name).value, 10); });
+          flags.forEach(name => { config[name] = field(name).checked; });
+          return ApiClient.updatePluginConfiguration(id, config);
+        });
+      }
+
+      page.addEventListener('pageshow', load);
+
+      field('CatFinForm').addEventListener('submit', event => {
+        event.preventDefault();
+        save().then(result => Dashboard.processPluginConfigurationUpdateResult(result),
+          () => Dashboard.alert('Не удалось сохранить настройки'));
+      });
+
+      field('SendSample').addEventListener('click', () => {
+        if (!field('CatFinForm').reportValidity()) {
+          return;
+        }
+
+        Dashboard.showLoadingMsg();
+        save()
+          .then(() => ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('CatFin/Sample'), dataType: 'json' }))
+          .then(result => {
+            const ok = result.Ok ?? result.ok;
+            Dashboard.alert(ok ? 'Пример отправлен' : 'Telegram: ' + (result.Error ?? result.error));
+          }, () => Dashboard.alert('Не удалось отправить пример, причина в логе Jellyfin'))
+          .finally(() => Dashboard.hideLoadingMsg());
+      });
+    })();
+  </script>
+</div>
+</body>
+</html>

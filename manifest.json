@@ -1,0 +1,11 @@
+[
+  {
+    "guid": "c0f1d1a4-6f0e-4d5b-9a53-3f1c7e2b8d64",
+    "name": "CatFin",
+    "overview": "New films and episodes in Telegram",
+    "description": "Posts new films and episodes to a Telegram channel with a poster and a description. Episodes of a series that arrive together come as one message.",
+    "owner": "pussycaat",
+    "category": "Notifications",
+    "versions": []
+  }
+]

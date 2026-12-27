@@ -1,0 +1,40 @@
+# Push a tag such as v1.0.0.0: the plugin is built, published as a release and added
+# to manifest.json, the catalog Jellyfin installs it from. The text of an annotated
+# tag becomes the changelog.
+name: Release
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+    - name: Check that the tag matches the version in the project
+      run: grep -q "<Version>${TAG#v}</Version>" Jellyfin.Plugin.CatFin/Jellyfin.Plugin.CatFin.csproj
+    - run: ./build.sh
+    - name: Read the changelog from the tag
+      run: |
+        git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+        git for-each-ref "refs/tags/$TAG" --format='%(contents:subject)%0a%(contents:body)' > /tmp/changelog
+    - name: Publish the release
+      run: gh release create "$TAG" "dist/catfin_${TAG#v}.zip" --title "CatFin ${TAG#v}" --notes-file /tmp/changelog
+    - name: Add the version to the catalog
+      run: |
+        cp "dist/catfin_${TAG#v}.zip" /tmp/plugin.zip
+        git checkout -f main
+        python3 scripts/update_manifest.py "${TAG#v}" /tmp/plugin.zip /tmp/changelog "$GITHUB_REPOSITORY"
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git add manifest.json
+        git commit -m "Add ${TAG#v} to the catalog"
+        git push origin main
