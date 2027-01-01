@@ -48,10 +48,15 @@ public sealed class Announcer(
         return item is null ? null : new NewsGroup([ToEntry(item)], false);
     }
 
-    /// <summary>All episodes of a series or a season, or null when there are none.</summary>
-    public NewsGroup? Episodes(Guid id)
+    /// <summary>A film, or all episodes of a series or a season; null when there is nothing to post.</summary>
+    public NewsGroup? Group(Guid id)
     {
         var item = Find(id);
+        if (item is Movie)
+        {
+            return new NewsGroup([ToEntry(item)], false);
+        }
+
         var series = item as Series ?? (item as Season)?.FindParent<Series>();
         if (series is null)
         {

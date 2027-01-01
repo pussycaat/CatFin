@@ -19,7 +19,7 @@ public enum RunStatus
     /// <summary>Done; what is in the queue is being sent.</summary>
     Checked,
 
-    /// <summary>The series or season has no episodes.</summary>
+    /// <summary>There is nothing to post: no such item, or it has no episodes.</summary>
     Empty,
 
     /// <summary>The first check: the library is remembered, nothing is posted.</summary>
@@ -77,10 +77,10 @@ public sealed class NewsService(ILibraryManager libraryManager, Announcer announ
         RunStatus.Remembered,
         cancellationToken);
 
-    /// <summary>Posts a series or a season, whether it is new or not.</summary>
+    /// <summary>Posts a film, a series or a season, whether it is new or not.</summary>
     public Task<RunResult> AnnounceAsync(Guid id, CancellationToken cancellationToken)
     {
-        if (announcer.Episodes(id) is not { } group)
+        if (announcer.Group(id) is not { } group)
         {
             return Task.FromResult(new RunResult(RunStatus.Empty));
         }

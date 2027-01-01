@@ -62,7 +62,7 @@ public class CatFinController(Announcer announcer, NewsService newsService) : Co
     public async Task<ActionResult<RunResult>> Run(CancellationToken cancellationToken)
         => await newsService.RunNowAsync(cancellationToken).ConfigureAwait(false);
 
-    /// <summary>Posts a series or a season to all enabled destinations.</summary>
+    /// <summary>Posts a film, a series or a season to all enabled destinations.</summary>
     [HttpPost("Announce")]
     [Authorize(Policy = Policies.RequiresElevation)]
     [ProducesResponseType(StatusCodes.Status200OK)]

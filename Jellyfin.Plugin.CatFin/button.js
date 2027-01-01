@@ -1,11 +1,11 @@
-// Adds the "post to messengers" button to the page of a series or a season, for administrators.
+// Adds the "post to messengers" button to the page of a film, a series or a season, for administrators.
 (function () {
   const t = (english, inRussian) => /^ru\b/i.test(document.documentElement.lang) ? inRussian : english;
 
   function resultText(result) {
     switch (result.Status) {
       case 'Checked': return t('Being sent to messengers', 'Отправляется в мессенджеры');
-      case 'Empty': return t('There are no episodes here', 'Здесь нет серий');
+      case 'Empty': return t('There is nothing to post here', 'Здесь нечего отправлять');
       case 'NoDestination': return t('There is nowhere to post: set up a destination in the CatFin settings', 'Некуда отправлять: настройте получателя в настройках CatFin');
       case 'NotReady': return t('The library is being scanned, try again later', 'Медиатека сканируется, попробуйте позже');
       case 'Busy': return t('Messages are being sent right now, try again in a minute', 'Сообщения уже отправляются, попробуйте через минуту');
@@ -54,7 +54,7 @@
 
     const item = await ApiClient.getItem(user.Id, id);
     // Another page may have been opened meanwhile.
-    if (location.hash !== address || (item.Type !== 'Series' && item.Type !== 'Season')) {
+    if (location.hash !== address || !['Movie', 'Series', 'Season'].includes(item.Type)) {
       return;
     }
 
