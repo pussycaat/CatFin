@@ -69,6 +69,14 @@ approved by Meta.
 A message is sent once no new episodes of the series have appeared for 15 minutes. An
 item without metadata waits for up to an hour. Both times can be changed in the settings.
 
+To post without waiting, press **Save and check now** at the bottom of the settings page. It
+also tries again what could not be sent. Items without metadata still wait.
+
+To post a series or a season at any time, press the megaphone button on its page. Only
+administrators see it. Every enabled destination gets the message, even if it was posted before.
+Jellyfin has no place for such buttons, so the plugin adds a script to the web client as it is
+served; no files are changed. Apps with an interface of their own do not show the button.
+
 What has been posted is kept in `plugins/Jellyfin.Plugin.CatFin/state.json`. If you
 delete the file, the plugin remembers the current library anew and posts nothing.
 

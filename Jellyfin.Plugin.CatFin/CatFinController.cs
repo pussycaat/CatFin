@@ -15,7 +15,7 @@ public sealed record SampleResult(bool Ok, string? Error);
 
 [ApiController]
 [Route("CatFin")]
-public class CatFinController(Announcer announcer) : ControllerBase
+public class CatFinController(Announcer announcer, NewsService newsService) : ControllerBase
 {
     /// <summary>Sends the latest film or episode to one destination of the saved settings.</summary>
     [HttpPost("Sample")]
@@ -54,6 +54,27 @@ public class CatFinController(Announcer announcer) : ControllerBase
             return new SampleResult(false, "No answer within a minute");
         }
     }
+
+    /// <summary>Looks for new items now and posts them without waiting for more episodes.</summary>
+    [HttpPost("Run")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<ActionResult<RunResult>> Run(CancellationToken cancellationToken)
+        => await newsService.RunNowAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <summary>Posts a series or a season to all enabled destinations.</summary>
+    [HttpPost("Announce")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<ActionResult<RunResult>> Announce([FromQuery] Guid id, CancellationToken cancellationToken)
+        => await newsService.AnnounceAsync(id, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>The script that adds the button to the web client. It loads before the login.</summary>
+    [HttpGet("Button.js")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public ActionResult Button()
+        => File(GetType().Assembly.GetManifestResourceStream(typeof(Plugin).Namespace + ".button.js")!, "text/javascript; charset=utf-8");
 
     /// <summary>
     /// A poster for the messengers that fetch it themselves. Open to everybody, as the

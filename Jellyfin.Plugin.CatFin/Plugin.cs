@@ -8,6 +8,7 @@ using MediaBrowser.Controller;
 using MediaBrowser.Controller.Plugins;
 using MediaBrowser.Model.Plugins;
 using MediaBrowser.Model.Serialization;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Jellyfin.Plugin.CatFin;
@@ -53,6 +54,10 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<IMessenger, Teams>();
         serviceCollection.AddSingleton<IMessenger, GoogleChat>();
         serviceCollection.AddSingleton<Announcer>();
-        serviceCollection.AddHostedService<NewsService>();
+        serviceCollection.AddSingleton<IStartupFilter, WebClient>();
+
+        // The same instance for the timer and for the button in the settings.
+        serviceCollection.AddSingleton<NewsService>();
+        serviceCollection.AddHostedService(provider => provider.GetRequiredService<NewsService>());
     }
 }

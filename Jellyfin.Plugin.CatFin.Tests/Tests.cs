@@ -90,6 +90,15 @@ public class TrackerTests
     }
 
     [Fact]
+    public void Manual_check_skips_the_quiet_time_but_not_the_metadata()
+    {
+        MediaEntry ready = Episode("A", 1, 1), unidentified = Episode("B", 1, 1, identified: false);
+        var state = Tracker.Adopt([Movie("M")]);
+        var group = Assert.Single(Tracker.Update(state, [ready, unidentified], _start, TimeSpan.Zero, _wait));
+        Assert.Equal(ready, Assert.Single(group.Items));
+    }
+
+    [Fact]
     public void Excluded_library_is_not_news_even_when_switched_on_later()
     {
         MediaEntry old = Movie("Old"), hidden = Movie("New");
@@ -180,6 +189,17 @@ public class TextTests
         };
         Assert.InRange(Text.Html(news, 1024).Length, 1, 1024);
         Assert.EndsWith("</a>", Text.Html(news, 1024), StringComparison.Ordinal);
+    }
+}
+
+public class WebClientTests
+{
+    [Fact]
+    public void Script_is_added_to_the_page_only()
+    {
+        Assert.Matches("^<html><head><script defer src=\"\\.\\./CatFin/Button\\.js\\?v=[0-9.]+\"></script></head><body></body></html>$",
+            WebClient.Insert("<html><head></head><body></body></html>"));
+        Assert.Equal("something else", WebClient.Insert("something else"));
     }
 }
 

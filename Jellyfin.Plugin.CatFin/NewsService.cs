@@ -13,6 +13,33 @@ using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.CatFin;
 
+/// <summary>How a check started by hand has ended.</summary>
+public enum RunStatus
+{
+    /// <summary>Done; what is in the queue is being sent.</summary>
+    Checked,
+
+    /// <summary>The series or season has no episodes.</summary>
+    Empty,
+
+    /// <summary>The first check: the library is remembered, nothing is posted.</summary>
+    Remembered,
+
+    /// <summary>The first check is not possible yet: the library is empty or being scanned.</summary>
+    NotReady,
+
+    /// <summary>There is nowhere to post to.</summary>
+    NoDestination,
+
+    /// <summary>Messages are being sent right now.</summary>
+    Busy
+}
+
+/// <param name="Status">How the check has ended.</param>
+/// <param name="Queued">Messages that are being sent.</param>
+/// <param name="Waiting">Items that still wait for metadata.</param>
+public sealed record RunResult(RunStatus Status, int Queued = 0, int Waiting = 0);
+
 /// <summary>Looks for new items every minute, reading the library only when there may be some.</summary>
 public sealed class NewsService(ILibraryManager libraryManager, Announcer announcer, ILogger<NewsService> logger)
     : BackgroundService
@@ -27,6 +54,12 @@ public sealed class NewsService(ILibraryManager libraryManager, Announcer announ
     // Telegram allows about 20 messages a minute per channel.
     private static readonly TimeSpan _pause = TimeSpan.FromSeconds(3);
 
+    private static readonly TimeSpan _busyWait = TimeSpan.FromSeconds(5);
+
+    // One check at a time: both the timer and the button change the state.
+    private readonly SemaphoreSlim _gate = new(1);
+    private readonly SemaphoreSlim _wake = new(0);
+
     // When to try again: a destination that does not answer, or one message it has refused.
     private readonly Dictionary<string, DateTime> _paused = [];
 
@@ -35,14 +68,117 @@ public sealed class NewsService(ILibraryManager libraryManager, Announcer announ
     private DateTime _notBefore;
     private TrackerState? _state;
 
+    /// <summary>
+    /// Looks for new items at once, without waiting for more episodes. Sending is left to the
+    /// background, as many messages take longer than a browser waits.
+    /// </summary>
+    public Task<RunResult> RunNowAsync(CancellationToken cancellationToken) => WithStateAsync(
+        (config, state, stateFile) => LookForNews(config, stateFile, DateTime.UtcNow, TimeSpan.Zero),
+        RunStatus.Remembered,
+        cancellationToken);
+
+    /// <summary>Posts a series or a season, whether it is new or not.</summary>
+    public Task<RunResult> AnnounceAsync(Guid id, CancellationToken cancellationToken)
+    {
+        if (announcer.Episodes(id) is not { } group)
+        {
+            return Task.FromResult(new RunResult(RunStatus.Empty));
+        }
+
+        return WithStateAsync(
+            (config, state, stateFile) =>
+            {
+                state.Queue.Add(new QueuedNews
+                {
+                    Group = group,
+                    Since = DateTime.UtcNow,
+                    Remaining = Usable(config).Select(destination => destination.Id).ToList()
+                });
+
+                // Or what is new among them would be posted a second time.
+                foreach (var entry in group.Items)
+                {
+                    Tracker.MarkKnown(state, entry);
+                }
+
+                Save(stateFile, state);
+            },
+            null,
+            cancellationToken);
+    }
+
+    /// <summary>Does something by hand and has the queue sent at once.</summary>
+    /// <param name="action">What to do with the state.</param>
+    /// <param name="afterFirstRun">The answer when the library has only now been remembered, or null to go on.</param>
+    /// <param name="cancellationToken">Cancels the waiting for the timer.</param>
+    private async Task<RunResult> WithStateAsync(
+        Action<PluginConfiguration, TrackerState, string> action, RunStatus? afterFirstRun, CancellationToken cancellationToken)
+    {
+        var plugin = Plugin.Instance!;
+        if (!await _gate.WaitAsync(_busyWait, cancellationToken).ConfigureAwait(false))
+        {
+            return new RunResult(RunStatus.Busy);
+        }
+
+        try
+        {
+            var stateFile = Prepare(plugin);
+
+            // Without a destination the new items would be remembered and never posted.
+            if (!Usable(plugin.Configuration).Any())
+            {
+                return new RunResult(RunStatus.NoDestination);
+            }
+
+            if (_state is null)
+            {
+                LookForNews(plugin.Configuration, stateFile, DateTime.UtcNow, TimeSpan.Zero);
+                if (_state is null)
+                {
+                    return new RunResult(RunStatus.NotReady);
+                }
+
+                if (afterFirstRun is { } status)
+                {
+                    return new RunResult(status);
+                }
+            }
+
+            action(plugin.Configuration, _state, stateFile);
+
+            // What has failed before is tried again at once too.
+            _paused.Clear();
+            _notBefore = default;
+            _wake.Release();
+            return new RunResult(RunStatus.Checked, _state.Queue.Count, _state.Pending.Count);
+        }
+        catch
+        {
+            _changed = true;
+            throw;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public override void Dispose()
+    {
+        _gate.Dispose();
+        _wake.Dispose();
+        base.Dispose();
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         libraryManager.ItemAdded += OnItemAdded;
         try
         {
-            using var timer = new PeriodicTimer(_tick);
-            while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
+            while (true)
             {
+                await _wake.WaitAsync(_tick, stoppingToken).ConfigureAwait(false);
+                await _gate.WaitAsync(stoppingToken).ConfigureAwait(false);
                 try
                 {
                     await CheckAsync(stoppingToken).ConfigureAwait(false);
@@ -52,6 +188,10 @@ public sealed class NewsService(ILibraryManager libraryManager, Announcer announ
                     logger.LogError(exception, "Looking for new items failed");
                     _changed = true;
                     _notBefore = DateTime.UtcNow + _retryDelay;
+                }
+                finally
+                {
+                    _gate.Release();
                 }
             }
         }
@@ -76,16 +216,11 @@ public sealed class NewsService(ILibraryManager libraryManager, Announcer announ
             return;
         }
 
-        if (plugin.Configuration.MoveOldSettings())
-        {
-            plugin.SaveConfiguration();
-        }
-
-        var stateFile = Path.Combine(plugin.DataFolderPath, "state.json");
-        _state ??= Load(stateFile);
+        var stateFile = Prepare(plugin);
         if (_changed || now >= _nextFullCheck || _state is null or { Pending.Count: > 0 })
         {
-            LookForNews(plugin.Configuration, stateFile, now);
+            LookForNews(
+                plugin.Configuration, stateFile, now, TimeSpan.FromMinutes(Math.Max(0, plugin.Configuration.QuietMinutes)));
         }
 
         if (_state is { Queue.Count: > 0 })
@@ -94,7 +229,20 @@ public sealed class NewsService(ILibraryManager libraryManager, Announcer announ
         }
     }
 
-    private void LookForNews(PluginConfiguration config, string stateFile, DateTime now)
+    /// <summary>Brings the settings up to date, reads the state and returns the path of its file.</summary>
+    private string Prepare(Plugin plugin)
+    {
+        if (plugin.Configuration.MoveOldSettings())
+        {
+            plugin.SaveConfiguration();
+        }
+
+        var stateFile = Path.Combine(plugin.DataFolderPath, "state.json");
+        _state ??= Load(stateFile);
+        return stateFile;
+    }
+
+    private void LookForNews(PluginConfiguration config, string stateFile, DateTime now, TimeSpan quiet)
     {
         _changed = false;
         _nextFullCheck = now + _fullCheck;
@@ -118,7 +266,7 @@ public sealed class NewsService(ILibraryManager libraryManager, Announcer announ
             _state,
             library,
             now,
-            TimeSpan.FromMinutes(Math.Max(0, config.QuietMinutes)),
+            quiet,
             TimeSpan.FromMinutes(Math.Max(0, config.MetadataWaitMinutes)));
         foreach (var group in ready)
         {

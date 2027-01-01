@@ -57,7 +57,11 @@
         <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="EnableEpisodes"><span>{{Episodes|Серии}}</span></label>
         <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="SendPoster"><span>{{Poster|Постер}}</span></label>
         <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="SendOverview"><span>{{Description|Описание}}</span></label>
-        <button is="emby-button" type="submit" class="raised button-submit block"><span>{{Save|Сохранить}}</span></button>`
+        <button is="emby-button" type="submit" class="raised button-submit block"><span>{{Save|Сохранить}}</span></button>
+
+        <h2>{{Manual check|Ручной запуск}}</h2>
+        <button is="emby-button" type="button" id="RunNow" class="raised block"><span>{{Save and check now|Сохранить и проверить сейчас}}</span></button>
+        <div class="fieldDescription">{{Posts new items at once, without waiting for more episodes, and tries again what could not be sent. Items that Jellyfin has not identified yet keep waiting for metadata.|Присылает новинки сразу, не дожидаясь новых серий, и повторяет то, что не удалось отправить. Новинки, которые Jellyfin ещё не распознал, продолжат ждать описания.}}</div>`
         .replace(/\{\{(.+?)\|(.+?)\}\}/g, (_, english, inRussian) => t(english, inRussian));
 
       // For every messenger: its name, a hint, and the labels of the fields it uses.
@@ -197,7 +201,37 @@
           .finally(() => Dashboard.hideLoadingMsg());
       }
 
+      function runResult(result) {
+        switch (result.Status) {
+          case 'Busy': return t('Messages are being sent right now, try again in a minute', 'Сообщения уже отправляются, попробуйте через минуту');
+          case 'NoDestination': return t('Add a destination, fill in its fields and enable it', 'Добавьте получателя, заполните его поля и включите его');
+          case 'NotReady': return t('The library is empty or being scanned, try again later', 'Медиатека пуста или сканируется, попробуйте позже');
+          case 'Remembered': return t('First run: the library is remembered, only later items will be posted', 'Первый запуск: медиатека запомнена, придут только следующие новинки');
+        }
+
+        const parts = [result.Queued ? t('Messages being sent: ', 'Отправляется сообщений: ') + result.Queued : t('Nothing to send', 'Отправлять нечего')];
+        if (result.Waiting) {
+          parts.push(t('items waiting for metadata: ', 'ждут описания: ') + result.Waiting);
+        }
+
+        return parts.join(', ');
+      }
+
+      function runNow() {
+        if (!field('CatFinForm').reportValidity()) {
+          return;
+        }
+
+        Dashboard.showLoadingMsg();
+        save()
+          .then(() => ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('CatFin/Run'), dataType: 'json' }))
+          .then(result => Dashboard.alert(runResult(result)),
+            () => Dashboard.alert(t('The check failed, see the Jellyfin log for the reason', 'Проверка не удалась, причина в логе Jellyfin')))
+          .finally(() => Dashboard.hideLoadingMsg());
+      }
+
       page.addEventListener('pageshow', load);
+      field('RunNow').addEventListener('click', runNow);
       field('AddDestination').addEventListener('click', add);
       field('CatFinForm').addEventListener('submit', event => {
         event.preventDefault();

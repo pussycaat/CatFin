@@ -48,6 +48,28 @@ public sealed class Announcer(
         return item is null ? null : new NewsGroup([ToEntry(item)], false);
     }
 
+    /// <summary>All episodes of a series or a season, or null when there are none.</summary>
+    public NewsGroup? Episodes(Guid id)
+    {
+        var item = Find(id);
+        var series = item as Series ?? (item as Season)?.FindParent<Series>();
+        if (series is null)
+        {
+            return null;
+        }
+
+        // A season without a folder of its own is not a parent of its episodes.
+        var episodes = libraryManager.GetItemList(new InternalItemsQuery
+        {
+            IncludeItemTypes = [BaseItemKind.Episode],
+            AncestorIds = [series.Id],
+            IsVirtualItem = false,
+            Recursive = true
+        }).Select(ToEntry).Where(entry => item is Series || entry.SeasonId == id)
+            .OrderBy(entry => entry.Season ?? 0).ThenBy(entry => entry.Number ?? 0).ToList();
+        return episodes.Count == 0 ? null : new NewsGroup(episodes, item is Series);
+    }
+
     /// <summary>What is wrong with the settings of a destination, or null.</summary>
     public string? Problem(Destination destination)
     {
